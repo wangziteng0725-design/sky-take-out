@@ -4,3 +4,6 @@
 *.class
 *.log
 logs/
+
+# 本地环境配置（含数据库密码与 OSS 密钥），不提交
+sky-server/src/main/resources/application-dev.yml
