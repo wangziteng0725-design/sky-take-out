@@ -9,6 +9,38 @@
        values (#{name}, #{categoryId}, #{price}, #{image}, #{description}, #{status},
                #{createTime}, #{updateTime}, #{createUser}, #{updateUser})
    </insert>
+    <!-- 修改菜品：动态 SQL，只更新传进来的字段；update_time/update_user 由 @Autofill 填充 -->
+    <update id="update" parameterType="Dish">
+        update dish
+        <set>
+            <if test="name != null">name = #{name},</if>
+            <if test="categoryId != null">category_id = #{categoryId},</if>
+            <if test="price != null">price = #{price},</if>
+            <if test="image != null">image = #{image},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="updateUser != null">update_user = #{updateUser},</if>
+        </set>
+        where id = #{id}
+    </update>
+    <delete id="deleteByIds">
+        delete from dish where id in
+        <foreach collection="ids" open="(" close=")" separator="," item="id">
+            #{id}
+        </foreach>
+    </delete>
+
+    <!-- 批量查询菜品：一次 SQL 取回整批，删除前校验用 -->
+    <select id="getByIds" resultType="com.sky.entity.Dish">
+        select id, name, category_id, price, image, description, status,
+               create_time, update_time, create_user, update_user
+        from dish
+        where id in
+        <foreach collection="ids" open="(" close=")" separator="," item="id">
+            #{id}
+        </foreach>
+    </select>
     <!-- 菜品分页查询：动态条件 + 关联分类名 -->
     <select id="pageQuery" resultType="com.sky.vo.DishVO">
         select d.id,

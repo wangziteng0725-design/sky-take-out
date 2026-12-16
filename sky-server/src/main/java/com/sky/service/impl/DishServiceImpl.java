@@ -56,21 +56,52 @@ public class DishServiceImpl implements DishService {
     @Override
     @Transactional
     public void deleteBatch(List<Long> ids) {
-        for (Long id : ids) {
-          Dish dish=dishMapper.getById(id);
-          if(dish.getStatus() == StatusConstant.ENABLE){
-              throw new DeletionNotAllowedException(MessageConstant.DISH_ON_SALE);
-          }
-
+        // 0. 空集合直接返回：否则会拼出 where id in () 的非法 SQL
+        if (ids == null || ids.isEmpty()) {
+            return;
         }
+
+        // 1. 一次查出这批菜品（原来是 for 循环里逐个 getById，10 个菜 = 10 次查询）
+        List<Dish> dishes = dishMapper.getByIds(ids);
+
+        // 2. 起售中的不能删
+        for (Dish dish : dishes) {
+            if (StatusConstant.ENABLE.equals(dish.getStatus())) {
+                throw new DeletionNotAllowedException(MessageConstant.DISH_ON_SALE);
+            }
+        }
+
+        // 3. 被套餐关联的不能删
         List<Long> setmealIds = setmealDishMapper.getSetmealIdsByDishId(ids);
-        if(setmealIds!=null&&setmealIds.size()>0){
+        if (setmealIds != null && !setmealIds.isEmpty()) {
             throw new DeletionNotAllowedException(MessageConstant.DISH_BE_RELATED_BY_SETMEAL);
         }
-        for (Long id : ids) {
-            dishMapper.deleteById(id);
-            dishFlavorMapper.deleteByDishId(id);
-            
+
+        // 4. 先删口味再删菜品，两条批量 SQL 结束（原实现漏了口味表，会留脏数据）
+        dishFlavorMapper.deleteByDishIds(ids);
+        dishMapper.deleteByIds(ids);
+    }
+
+    @Override
+    public DishVO getByIdWithFlavor(Long id) {
+       Dish dish=dishMapper.getById(id);
+       List<DishFlavor> dishFlavors=dishFlavorMapper.getByDishId(id);
+       DishVO dishVO=new DishVO();
+       BeanUtils.copyProperties(dish,dishVO);
+       dishVO.setFlavors(dishFlavors);
+        return dishVO;
+    }
+
+    @Override
+    public void updateWithFlavors(DishDTO dishDTO) {
+       Dish dish=new Dish();
+       BeanUtils.copyProperties(dishDTO,dish);
+       dishMapper.update(dish);
+       dishFlavorMapper.deleteByDishId(dishDTO.getId());
+        List<DishFlavor> flavors = dishDTO.getFlavors();
+        if (flavors != null && !flavors.isEmpty()) {
+            flavors.forEach(f -> f.setDishId(dishDTO.getId()));
+            dishFlavorMapper.insertBatch(flavors);
         }
 
     }
